@@ -83,7 +83,7 @@ Details, data model, access patterns and failure handling: [docs/ARCHITECTURE.md
 | **API Gateway HTTP API** | Public API, throttling (20 rps / 60 burst), JSON access logs |
 | **DynamoDB** (3 tables, on-demand) + **Streams** | Per-item conditional writes are the concurrency primitive for bed holds; a GSI serves the queue; the Requests stream drives notifications (outbox pattern without an outbox table) |
 | **Amazon Transcribe** | Batch transcription of field voice notes with automatic language identification (Hindi / Indian English) |
-| **Amazon Bedrock** | Inference only: structured extraction from free text and transcripts through a global cross-Region inference profile from ap-south-1 |
+| **Amazon Bedrock** | Inference only: structured extraction from free text and transcripts with Claude Haiku 4.5, through the stack Region's geographic inference profile (`au.` in Sydney: inference stays in Sydney/Melbourne), with `global.` as the fallback |
 | **S3** (2 buckets) | Private web hosting behind CloudFront (OAC); voice notes and transcripts with a 1-day lifecycle rule |
 | **SNS** | Caretaker notifications (per-shelter `shelterId` message attribute for filter policies) and alarm emails |
 | **SQS** | Dead-letter queue for notifications that fail three times, with an alarm |
@@ -158,14 +158,17 @@ yet tested.
 
 ## Deploy to AWS
 
-Alaav runs fully serverless (no EC2): one SAM template creates every resource in ap-south-1, and CloudFront provides the
-HTTPS origin that browsers require before they allow microphone recording.
+Alaav runs fully serverless (no EC2): one SAM template creates every resource in one Region, and CloudFront provides the
+HTTPS origin that browsers require before they allow microphone recording. This deployment uses **Sydney
+(`ap-southeast-2`)**, where the AWS account's existing project lives; Mumbai (`ap-south-1`) is closer to Delhi and works
+the same way. A laptop only runs the deploy (the scripts are set up for macOS on Apple Silicon with `aws login`); the app runs on AWS.
 
 ```bash
-export AWS_REGION=ap-south-1
+aws login                                          # or SSO / static keys
+export AWS_REGION=ap-southeast-2
 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
                                                    # test → bundle → sam deploy → upload web → seed → smoke test
-./scripts/teardown.sh                              # remove everything
+./scripts/teardown.sh                              # remove the Alaav stack (and nothing else)
 ```
 The step-by-step guide covers account prep, MFA, the budget, Bedrock access, IAM, environment variables, logs, cost and
 teardown: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The expected cost for the hackathon is about $1–5.

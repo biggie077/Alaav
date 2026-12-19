@@ -1,7 +1,15 @@
-# Deployment guide (AWS, ap-south-1 Mumbai)
+# Deployment guide (AWS; this deployment: ap-southeast-2 Sydney)
 
 You should be able to follow this top to bottom without guessing. Everything is created by one SAM stack and removed by one
 command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes to create.
+
+**Where things run.** Your laptop only *deploys*: it runs the tests, bundles the code and calls the AWS CLI and SAM CLI.
+The app itself runs entirely on AWS-managed services (Lambda, API Gateway, DynamoDB, S3, CloudFront, Bedrock, Transcribe,
+SNS, SQS, EventBridge); nothing is hosted on the laptop and there is no EC2. AWS CloudShell is not needed.
+
+**Region.** The scripts work in any Region that has Lambda, DynamoDB, the HTTP API, Transcribe (Hindi, batch) and
+Claude Haiku 4.5 on Bedrock. Mumbai (`ap-south-1`) is the closest to Delhi. This deployment uses **Sydney
+(`ap-southeast-2`)** because the AWS account's existing project lives there; it changes latency, not behaviour (see §0.5).
 
 ## 0. Account preparation (do this first, today)
 
@@ -15,16 +23,24 @@ command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes 
      --notifications-with-subscribers '[{"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":50,"ThresholdType":"PERCENTAGE"},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"you@example.com"}]}]'
    ```
    The stack also creates its own budget if you pass `ALERT_EMAIL`.
-5. **Pick the region** `ap-south-1` (Mumbai). It's closest to the users, and Lambda, DynamoDB, the HTTP API and Bedrock (through cross-Region inference profiles) are all available there.
-6. **Bedrock model access (do this first; it can need a support ticket):** open the Bedrock console in ap-south-1 → Model catalog → Anthropic Claude Haiku 4.5. If AWS asks for Anthropic's one-time use-case form, submit it. Claude Haiku 4.5 is called through an **inference profile**, not a bare model id. Alaav prefers the India profile
-   `in.anthropic.claude-haiku-4-5-20251001-v1:0`, which keeps inference in ap-south-1/ap-south-2 (sensible for reports
-   about vulnerable people), and falls back to `global.anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic models are
+5. **Pick the region.** `ap-southeast-2` (Sydney) for this deployment; `ap-south-1` (Mumbai) if your account allows it.
+   What Sydney changes: the static app still comes from CloudFront's edge locations (the distribution uses
+   `PriceClass_200`, which includes India), but every API call travels from Delhi to Sydney and back, so expect a slower
+   API than from Mumbai. Measure it after deploying (the console's footer shows how long the last API call took) rather than
+   assuming a number. Field reports are processed in Australia: with the `au.` profile below, Bedrock inference stays in Sydney or
+   Melbourne. What doesn't change: the data, the risk model and the weather, which is still fetched for Delhi.
+6. **Bedrock model access (do this first; it can need a support ticket):** open the Bedrock console in your Region → Model catalog → Anthropic Claude Haiku 4.5. If AWS asks for Anthropic's one-time use-case form, submit it. Claude Haiku 4.5 is called through an **inference profile**, not a bare model id. `deploy.sh` tries the
+   geographic profile for your Region first, because it keeps inference in that geography (sensible for reports about
+   vulnerable people): `au.anthropic.claude-haiku-4-5-20251001-v1:0` in Sydney (inference in Sydney or Melbourne),
+   `in.anthropic.claude-haiku-4-5-20251001-v1:0` in Mumbai. It falls back to `global.anthropic.claude-haiku-4-5-20251001-v1:0`.
+   If your account restricts Regions (for example with an organization policy), the `au.` profile can be denied when it
+   routes to Melbourne, and `global.` more so; the probe tells you which one answers. Anthropic models are
    offered through AWS Marketplace: the first call from an admin identity completes the account's subscription, which
    `deploy.sh`'s probe does for you, so the Lambda role's first call doesn't fail on it. Bedrock charges, including for
    Marketplace models, appear in Cost Explorer and count toward the budget. If access isn't ready in time, deploy with `BEDROCK_MODEL_ID=""`; the app falls back to the rules parser and everything else works.
    Test it from the CLI right away:
    ```bash
-   aws bedrock-runtime converse --region ap-south-1 --model-id in.anthropic.claude-haiku-4-5-20251001-v1:0 \
+   aws bedrock-runtime converse --region ap-southeast-2 --model-id au.anthropic.claude-haiku-4-5-20251001-v1:0 \
      --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}'
    ```
    If this fails with an access or quota error (some new accounts start with a Bedrock quota of 0), open Service Quotas →
@@ -34,15 +50,41 @@ command. Allow about 25 minutes the first time; CloudFront takes 5–10 minutes 
    are limited to 10 concurrent executions; then the 50-request double-booking check gets throttled (the invariant still holds,
    but you'll see "failed in transit"). Request 1,000 in Service Quotas → AWS Lambda → Concurrent executions today; it's
    usually approved within hours. `deploy.sh` warns if the limit is below 100.
-7. **Amazon Transcribe** needs no setup; it's available in ap-south-1. Use Chrome or Edge for recording (Safari records MP4, which also works).
-8. **Tools:** Node.js 22, AWS CLI v2 (`aws --version`), AWS SAM CLI (`sam --version`) and git.
+7. **Amazon Transcribe** needs no setup; batch jobs with Hindi (`hi-IN`) and automatic language identification work in
+   both Sydney and Mumbai. Use Chrome or Edge for recording (Safari records MP4, which also works).
+8. **Tools:** Node.js 22, npm, AWS CLI v2 (`aws --version`), AWS SAM CLI (`sam --version`), git, curl and python3
+   (`smoke.sh` uses it; macOS has it once the Xcode command-line tools are installed).
 9. **AWS Builder Center:** finish student verification for every team member. Builder Center and your AWS account are separate things.
 
 ## 1. Deploy everything
 
+### From a Mac (Apple Silicon) with `aws login`
+This is how this project is deployed. Run it in Terminal from the repository root (the folder with `package.json`):
+```bash
+aws login                                # browser sign-in; skip if `aws sts get-caller-identity` already works
+aws sts get-caller-identity              # shows the account and role you will deploy with
+export AWS_REGION=ap-southeast-2         # Sydney; also set AWS_PROFILE=<name> if you logged in to a named profile
+ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
+```
+What to expect, and why it works on a Mac:
+- The first lines print the identity, Region and stack the script will use. Stop with Ctrl-C if any of them is wrong.
+- **`aws login` credentials last 15 minutes and are refreshed by the AWS CLI.** AWS notes that some tools may not read
+  them yet, and creating CloudFront takes longer than 15 minutes' worth of one credential. So when your profile is an
+  `aws login` profile, the scripts hand SAM a temporary profile that asks the AWS CLI for fresh credentials whenever
+  it needs them (`credential_process = aws configure export-credentials …`, the bridge AWS documents for this). Your
+  `~/.aws/config` is never modified; the temporary copy is deleted when the script ends. If a deploy still stops with
+  `ExpiredToken`, the stack keeps deploying on AWS. Wait until
+  `aws cloudformation describe-stacks --stack-name alaav-prod --query "Stacks[0].StackStatus"` says `…_COMPLETE`, run
+  `aws login` again, then re-run `deploy.sh` to finish the upload and the smoke test.
+- The scripts use only features of macOS's built-in bash 3.2 and BSD tools, and pass ShellCheck. The Lambda bundle is
+  plain JavaScript and the functions run on `arm64` (Graviton), so building on Apple Silicon needs no Docker or
+  cross-compilation. `package-lock.json` includes the macOS arm64 builds of esbuild and Rollup.
+- Without Bedrock access yet: `BEDROCK_MODEL_ID="" ./scripts/deploy.sh` deploys with the rules parser only.
+
+### On Linux, CI, or with static keys or SSO
 ```bash
 git clone https://github.com/<you>/<repo> && cd <repo>    # the repo root holds package.json
-export AWS_REGION=ap-south-1            # and AWS_PROFILE=<your profile> if you use SSO
+export AWS_REGION=ap-southeast-2         # or ap-south-1; and AWS_PROFILE=<your profile> if you use SSO
 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
 ```
 `CARETAKER_EMAIL` stands in for the shelter caretakers in the demo: it receives every "bed held" email. Gmail-style
@@ -67,8 +109,9 @@ If you passed `ALERT_EMAIL`, confirm the SNS subscription email.
 ```bash
 npm ci && npm test
 npm run build -w @alaav/api
-sam deploy --template-file infra/template.yaml --stack-name alaav-prod --region ap-south-1 \
-  --resolve-s3 --capabilities CAPABILITY_IAM --parameter-overrides StageName=prod DemoMode=true
+sam deploy --template-file infra/template.yaml --stack-name alaav-prod --region ap-southeast-2 \
+  --resolve-s3 --capabilities CAPABILITY_IAM \
+  --parameter-overrides StageName=prod DemoMode=true BedrockModelId=au.anthropic.claude-haiku-4-5-20251001-v1:0
 aws cloudformation describe-stacks --stack-name alaav-prod --query "Stacks[0].Outputs" --output table
 npm run build -w @alaav/web
 aws s3 sync apps/web/dist s3://<WebBucketName> --delete
@@ -152,7 +195,7 @@ shows the same pipeline.
 
 ## 4. Cost estimate (hackathon usage)
 
-These are approximate list prices. Check them in the AWS Pricing Calculator for ap-south-1 before relying on them.
+These are approximate list prices. Check them in the AWS Pricing Calculator for your Region (prices in Sydney and Mumbai differ) before relying on them.
 
 | Item | Usage for 4 days of dev + judging | Approximate cost |
 |---|---|---|
@@ -183,9 +226,11 @@ saturated around the clock, is roughly $10–15/day. The budget emails you long 
 ## 5. Teardown
 
 ```bash
-./scripts/teardown.sh      # empties the web bucket, then sam delete
+AWS_REGION=ap-southeast-2 ./scripts/teardown.sh   # empties the web and voice buckets, then sam delete
 ```
-Also delete the `aws-sam-cli-managed-default` stack and bucket if you're done with SAM, and the guardrail budget if you created one.
+It deletes only the Alaav stack. It leaves the `aws-sam-cli-managed-default` artifacts stack alone, because other projects
+in the same account and Region (for example one already deployed with SAM) may use it. Delete the guardrail budget if you
+created one and no longer need it.
 
 ## 6. Practice before you touch the real stack (optional, 30 min)
 

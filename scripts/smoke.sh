@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end smoke test against a running deployment (or http://localhost:5173 for local dev).
-# Usage: ./scripts/smoke.sh https://dxxxx.cloudfront.net
+# Usage: ./scripts/smoke.sh https://dxxxx.cloudfront.net   (macOS or Linux; needs curl and python3, no AWS credentials)
 #        SMOKE_EXPIRY=1 ./scripts/smoke.sh <url>   # also waits for a hold to expire (~HoldTtlSeconds + 2 min)
 # It creates one test report and hold (cancelled at the end), sends ONE caretaker email, and uses one voice-note quota.
 set -euo pipefail
@@ -10,7 +10,9 @@ pass() { echo "  ✓ $1"; }
 fail() { echo "  ✗ $1"; exit 1; }
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 
-curl -fsS "$BASE/" | grep -q '<div id="root">' && pass "web app served" || fail "web app not served"
+# Read the page first, then check it: piping curl into `grep -q` under pipefail can fail at random (grep exits early).
+INDEX_HTML="$(curl -fsS "$BASE/" || true)"
+[[ "$INDEX_HTML" == *'<div id="root">'* ]] && pass "web app served" || fail "web app not served"
 [[ "$(curl -fsS "$API/health" | json 'd["ok"]')" == "True" ]] && pass "API health" || fail "API health"
 curl -fsS "$API/health" | json '"  ✓ features: voice=%s bedrock=%s demo=%s" % (d["features"]["voice"], d["features"]["bedrock"], d["features"]["demo"])'
 N=$(curl -fsS "$API/shelters" | json 'len(d["shelters"])'); [[ "$N" -gt 0 ]] && pass "shelters loaded ($N)" || fail "no shelters"

@@ -6,7 +6,7 @@ Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd) (SVG: [`archite
 The hold, check-in and sweeper steps are drawn in [`diagrams/hold-sequence.png`](diagrams/hold-sequence.png), and the
 allocation graph in [`diagrams/mcf-graph.png`](diagrams/mcf-graph.png).
 
-Everything runs in one SAM stack in ap-south-1: CloudFront → S3 (web) and API Gateway → three Lambdas (`api`,
+Everything runs in one SAM stack in one Region (this deployment: ap-southeast-2, Sydney; ap-south-1, Mumbai, works the same and is closer to Delhi): CloudFront → S3 (web) and API Gateway → three Lambdas (`api`,
 `sweeper` on an EventBridge minute schedule, `notifier` on the Requests stream), three DynamoDB tables, an S3 bucket for
 voice notes, Transcribe, Bedrock, SNS, SQS (dead letters) and CloudWatch. There is no EC2, VPC or RDS.
 

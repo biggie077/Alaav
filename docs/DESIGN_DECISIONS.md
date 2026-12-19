@@ -30,7 +30,7 @@ outnumber free beds near the hotspots, so *who* gets a bed matters more than how
 ## Known limits
 - Shelter locations and bed counts in the demo are illustrative; `npm run import:shelters -w @alaav/api` loads a real list.
 - Race tests run on dynalite (an in-process DynamoDB emulator); `scripts/smoke.sh` repeats the race on the deployed table.
-- Single-region (ap-south-1). DynamoDB, S3 and Lambda are multi-AZ there; nothing is multi-region.
+- Single-region (deployed in ap-southeast-2, Sydney, because that is where the AWS account's existing project lives; ap-south-1, Mumbai, would cut API latency for Delhi users and needs no code change). DynamoDB, S3 and Lambda are multi-AZ there; nothing is multi-region.
 
 ## Sources for the problem context
 - The Tribune, on DUSIB's 197 permanent night shelters: https://www.tribuneindia.com/news/delhi/govt-sets-up-250-winter-shelters-for-homeless
