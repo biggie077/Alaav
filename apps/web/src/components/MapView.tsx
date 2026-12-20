@@ -69,8 +69,7 @@ export function MapView({ shelters, requests, selectedId, onSelect, lines, pin, 
     <div className={`map-wrap${pinMode ? ' pinning' : ''}`}>
       <MapContainer center={[28.625, 77.215]} zoom={12} zoomSnap={0.25} zoomDelta={0.5} className="map" zoomControl={false} preferCanvas>
         <TileLayer
-          // url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5srl_1_12c7ef54e544246d90d171c9"
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
           subdomains="abcd"
           maxZoom={19}
