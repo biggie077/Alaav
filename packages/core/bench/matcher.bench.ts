@@ -12,7 +12,7 @@ const hotspots = [
   { lat: 28.5672, lng: 77.21 }, // AIIMS
 ];
 
-console.log('| shelters | requests | algo | served | critical served | risk served | mean travel HIGH+ (min) | compute ms |');
+console.log('| shelters | requests | algo | reports served | critical reports served | risk served | mean travel HIGH+ (min) | compute ms |');
 console.log('|---|---|---|---|---|---|---|---|');
 for (const [S, R] of [
   [50, 50],
@@ -39,5 +39,5 @@ for (const [S, R] of [
       `| ${S} | ${R} | ${res.algorithm} | ${m.served} | ${m.servedCritical}/${m.criticalTotal} | ${m.riskServed} | ${m.meanTravelHighRisk} | ${ms.toFixed(1)} |`,
     );
   }
-  console.log(`|  |  | critical people left on the street: greedy ${greedy.metrics.criticalTotal - greedy.metrics.servedCritical}, optimiser ${opt.metrics.criticalTotal - opt.metrics.servedCritical} |  |  |  |  |  |`);
+  console.log(`|  |  | critical reports left on the street: greedy ${greedy.metrics.criticalTotal - greedy.metrics.servedCritical}, optimiser ${opt.metrics.criticalTotal - opt.metrics.servedCritical} |  |  |  |  |  |`);
 }

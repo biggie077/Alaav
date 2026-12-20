@@ -50,7 +50,7 @@ export function RacePanel({ onError }: { onError: (m: string) => void }) {
     }
   };
 
-  const correct = result && result.won === result.beds && result.availableAfter === 0 && result.holdsAfter === result.beds;
+  const correct = result && result.other === 0 && result.rejected === result.attempts - result.beds && result.won === result.beds && result.availableAfter === 0 && result.holdsAfter === result.beds;
 
   return (
     <div className="panel-body">

@@ -16,8 +16,8 @@ Parameters:
     Description: Optional. Receives CloudWatch alarm and AWS Budget emails (you must confirm the SNS subscription).
   BedrockModelId:
     Type: String
-    Default: global.anthropic.claude-haiku-4-5-20251001-v1:0
-    Description: Bedrock inference profile used to read field reports. deploy.sh picks the geographic profile for the stack region when it answers (au. keeps inference in Sydney/Melbourne, in. in Mumbai/Hyderabad), else global. Empty string disables Bedrock (rules parser only).
+    Default: apac.amazon.nova-lite-v1:0
+    Description: Amazon Nova Lite APAC inference profile. Empty disables Bedrock.
   BedrockRegion:
     Type: String
     Default: ''
@@ -176,13 +176,13 @@ Resources:
         - !If
           - HasBedrock
           - Statement:
-              - Sid: BedrockInvokeHaikuOnly
+              - Sid: BedrockInvokeNovaLite
                 Effect: Allow
                 Action: [bedrock:InvokeModel]
                 Resource:
-                  - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*anthropic.claude-haiku-4-5*
-                  - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.claude-haiku-4-5*
-                  - !Sub arn:${AWS::Partition}:bedrock:::foundation-model/anthropic.claude-haiku-4-5*
+                  - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/apac.amazon.nova-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:::foundation-model/amazon.nova-lite-v1:0
           - !Ref AWS::NoValue
       Events:
         Proxy:

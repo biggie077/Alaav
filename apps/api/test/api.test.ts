@@ -64,6 +64,33 @@ describe.each(backends)('HTTP API on %s', (_name, factory) => {
     await resetDemo(app.store, clock, weather);
   });
 
+  it('rejects oversized families on manual and batch holds', async () => {
+    const s = (await store.listShelters()).find(x => x.available.family > 0)!;
+    await store.putShelter({ ...s, familyRoomMaxPeople: 4 });
+    const shelterId = s.shelterId;
+    const requestId = (await app.call('POST', '/requests', {...newReport, category:'family', groupSize:9})).body.requestId;
+    expect((await app.call('POST', '/requests/'+requestId+'/hold', {shelterId})).body.error.code).toBe('INCOMPATIBLE');
+    const plan = await app.call('POST','/allocations/commit',{planId:'test-plan',assignments:[{requestId,shelterId}]});
+    expect(plan.body.held).toBe(0);
+    expect((await store.getShelter(shelterId))?.available.family).toBe(s.available.family);
+  });
+
+  it('rejects a group on one individual bed', async () => {
+    expect((await app.call('POST','/requests',{...newReport,groupSize:3})).status).toBe(400);
+  });
+
+  it('binds active replays to the same report and shelter', async () => {
+    const [a,b] = (await store.listShelters()).filter(s=>s.available.men>0);
+    const create = async () => (await app.call('POST','/requests',newReport)).body.requestId;
+    const x = await create(), y = await create();
+    const hold = (id:string,shelterId:string) => app.call('POST','/requests/'+id+'/hold',{shelterId},{'idempotency-key':'shared-test'});
+    expect((await hold(x,a!.shelterId)).status).toBe(201);
+    expect((await hold(x,a!.shelterId)).status).toBe(200);
+    expect((await hold(y,a!.shelterId)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+    expect((await hold(x,b!.shelterId)).status).toBe(409);
+    expect((await store.getRequest(y))?.status).toBe('open');
+  });
+
   it('health, 404 and 405', async () => {
     expect((await app.call('GET', '/health')).status).toBe(200);
     expect((await app.call('GET', '/nope')).body.error.code).toBe('NOT_FOUND');

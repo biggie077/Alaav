@@ -34,7 +34,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
   const apply = (p: ParsedIntake) => {
     setParsed(p);
     setCategory(p.category);
-    setGroupSize(p.groupSize);
+    setGroupSize(p.category === 'family' ? p.groupSize : 1);
     setFlags(p.flags);
     setLandmark(p.landmark);
   };
@@ -77,7 +77,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
           value={text}
           maxLength={1000}
           placeholder="Paste or type the message from the field team, or record a voice note. English, Hindi or Hinglish."
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setParsed(null); }}
         />
       </label>
       <VoiceNote
@@ -114,7 +114,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
           )}
           <p className="fine">
             {parsed.parser === 'bedrock'
-              ? `Read by Amazon Bedrock (${parsed.modelId ?? 'Claude'}), cross-checked with the keyword rules.`
+              ? `Read by Amazon Bedrock (${parsed.modelId ?? 'Nova Lite'}), cross-checked with the keyword rules.`
               : parsed.fallbackReason === 'HourlyQuotaReached'
                 ? 'This demo’s hourly Amazon Bedrock budget is used up, so the built-in rules parser read it.'
                 : parsed.fallbackReason
@@ -123,7 +123,9 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
             Check and correct anything below.
           </p>
           <div className="preview" style={{ borderColor: BAND_COLOR[parsed.risk.band] }}>
-            Risk preview <strong style={{ color: BAND_COLOR[parsed.risk.band] }}>{parsed.risk.score}, {BAND_LABEL[parsed.risk.band].toLowerCase()}</strong>
+            {Object.keys(flags).some(k => flags[k as keyof VulnerabilityFlags] !== parsed.flags[k as keyof VulnerabilityFlags])
+              ? 'Flags changed. Risk will be recalculated when added.'
+              : <>Risk preview <strong style={{ color: BAND_COLOR[parsed.risk.band] }}>{parsed.risk.score}, {BAND_LABEL[parsed.risk.band].toLowerCase()}</strong></>}
           </div>
         </>
       )}
@@ -132,7 +134,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
         <legend>Bed type</legend>
         <div className="seg">
           {(['men', 'women', 'family'] as BedCategory[]).map((c) => (
-            <button key={c} className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => setCategory(c)}>
+            <button key={c} className={category === c ? 'on' : ''} aria-pressed={category === c} onClick={() => { setCategory(c); setGroupSize(c === 'family' ? groupSize : 1); }}>
               {CATEGORY_LABEL[c]}
             </button>
           ))}
@@ -163,7 +165,7 @@ export function NewReport({ voiceEnabled, pin, onCreated, onError, onCancel }: P
         {pin ? `Location pinned at ${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)}. Click the map to move it.` : 'Click the map where the person is.'}
       </p>
       <div className="row">
-        <button className="btn primary" disabled={!pin || saving} onClick={() => void save()}>
+        <button className="btn primary" disabled={!pin || saving || reader || (category === 'family' && groupSize < 2)} onClick={() => void save()}>
           {saving ? 'Adding…' : 'Add to queue'}
         </button>
         <button className="btn ghost" onClick={onCancel}>

@@ -31,7 +31,10 @@ export const createRequestSchema = z
     flags: flagsSchema.default({}),
     reportedBy: z.string().trim().min(1).max(60).default('dispatcher'),
   })
-  .strict();
+  .strict()
+  .refine(r => r.category === 'family' ? r.groupSize >= 2 : r.groupSize === 1, {
+    path: ['groupSize'], message: 'Use one person per individual bed or at least two per family room.',
+  });
 
 export const parseIntakeSchema = z.object({ text: z.string().trim().min(3).max(1000) }).strict();
 

@@ -113,6 +113,9 @@ export class DynamoStore implements Store {
     const s = await this.getShelter(i.shelterId);
     if (!s) return { ok: false, reason: 'NOT_FOUND' };
     const existing = s.holds?.[i.holdId];
+    if (existing && (existing.requestId !== i.requestId || existing.category !== i.category)) {
+      return { ok: false, reason: 'IDEMPOTENCY_CONFLICT' };
+    }
     if (existing) return { ok: true, hold: existing, replayed: true, shelter: s }; // idempotent retry
     if ((s.capacity?.[i.category] ?? 0) <= 0) return { ok: false, reason: 'CATEGORY_NOT_OFFERED' };
     // Lazy reclamation: DynamoDB TTL can lag by hours, so expired holds are reclaimed on demand.

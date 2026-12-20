@@ -1,12 +1,75 @@
 # Architecture
 
-![Alaav architecture](diagrams/architecture.png)
 
-Source: [`diagrams/architecture.mmd`](diagrams/architecture.mmd) (SVG: [`architecture.svg`](diagrams/architecture.svg)).
+```mermaid
+flowchart LR
+  subgraph Field["People"]
+    T["Outreach team<br/>voice note or message"]
+    D["Dispatcher console<br/>React, in the browser"]
+    CT["Shelter caretaker<br/>email inbox"]
+  end
+
+  subgraph Region["AWS ap-southeast-2 (Sydney): one SAM stack, fully serverless"]
+    CF["CloudFront (HTTPS)<br/>/* web · /api/* API"]
+    WEB[("S3 web bucket<br/>private, OAC")]
+    GW["API Gateway HTTP API<br/>20 rps · burst 60"]
+    API["Lambda: api<br/>router · min-cost flow<br/>holds · hourly quotas"]
+    VB[("S3 voice bucket<br/>presigned POST ≤ 2 MB<br/>deleted after 1 day")]
+    TR["Amazon Transcribe<br/>hi-IN / en-IN"]
+    BR["Amazon Bedrock<br/>Amazon Nova Lite<br/>APAC inference profile"]
+    SH[("DynamoDB Shelters<br/>free counters · holds map<br/>check-in records<br/>(a family = 1 room)")]
+    RQ[("DynamoDB Requests<br/>GSI byStatus · Streams")]
+    EV[("DynamoDB Events<br/>audit log · leases · quotas")]
+    EB["EventBridge<br/>every minute"]
+    SW["Lambda: sweeper<br/>return expired beds<br/>release orphan holds<br/>heal stuck reports"]
+    NT["Lambda: notifier<br/>Streams consumer"]
+    SNS["SNS caretaker topic"]
+    DLQ[("SQS dead-letter queue")]
+    CW["CloudWatch<br/>logs · metrics · dashboard · alarms"]
+  end
+  OM["Open-Meteo weather<br/>cached 15 min per warm Lambda"]
+
+  T --> D
+  D -->|HTTPS| CF
+  CF -->|"/*"| WEB
+  CF -->|"/api/*"| GW --> API
+  D -->|"① upload audio"| VB
+  API -->|"② start job, then poll"| TR
+  TR -->|"reads audio,<br/>writes transcript"| VB
+  API -->|"③ read report"| BR
+  API -->|"① take a bed<br/>IF one is free"| SH
+  API -->|"② open → held<br/>IF still open, else undo ①"| RQ
+  API -->|"audit · quotas"| EV
+  API --> OM
+  EB --> SW
+  SW -->|"return expired beds,<br/>release orphans"| SH
+  SW -->|"reopen, or mark<br/>sheltered"| RQ
+  RQ -->|"stream: open → held"| NT
+  NT -->|"① lease · ③ mark done"| EV
+  NT -->|"② publish"| SNS --> CT
+  NT -.->|"retry exhaustion"| DLQ
+  API -.-> CW
+  SW -.-> CW
+  NT -.-> CW
+
+  classDef compute fill:#fff7ed,stroke:#c2410c,stroke-width:2px,color:#111827
+  classDef data fill:#eff6ff,stroke:#1d4ed8,stroke-width:2px,color:#111827
+  classDef edge fill:#f5f3ff,stroke:#6d28d9,stroke-width:2px,color:#111827
+  classDef ai fill:#ecfdf5,stroke:#047857,stroke-width:2px,color:#111827
+  classDef person fill:#ffffff,stroke:#111827,stroke-width:2px,color:#111827
+  class API,SW,NT,EB compute
+  class SH,RQ,EV,VB,WEB,DLQ data
+  class CF,GW edge
+  class TR,BR ai
+  class T,D,CT,OM person
+  class SNS,CW edge
+
+```
+
 The hold, check-in and sweeper steps are drawn in [`diagrams/hold-sequence.png`](diagrams/hold-sequence.png), and the
 allocation graph in [`diagrams/mcf-graph.png`](diagrams/mcf-graph.png).
 
-Everything runs in one SAM stack in one Region (this deployment: ap-southeast-2, Sydney; ap-south-1, Mumbai, works the same and is closer to Delhi): CloudFront → S3 (web) and API Gateway → three Lambdas (`api`,
+The stack targets Sydney (ap-southeast-2). Nova uses an APAC inference profile and can route outside Sydney. Request path: CloudFront → S3 (web) and API Gateway → three Lambdas (`api`,
 `sweeper` on an EventBridge minute schedule, `notifier` on the Requests stream), three DynamoDB tables, an S3 bucket for
 voice notes, Transcribe, Bedrock, SNS, SQS (dead letters) and CloudWatch. There is no EC2, VPC or RDS.
 
@@ -86,7 +149,7 @@ Every transition is a compare-and-set: `ConditionExpression: #status IN (:expect
 ### `Events` (PK `day` = IST date, SK `<iso-ts>#<rand>`; TTL `expiresAt`)
 An append-only audit log for the activity feed. It's partitioned per night, so "tonight's activity" is a single `Query`.
 The same table holds two other small record types, each under a fixed partition and expired by TTL:
-notification leases (`day = "LEASE"`, `sk = notify#<holdId>`, `status` pending|done, `leaseUntilMs`) and hourly quota
+notification leases (`day = "LEASE"`, `sk = notify#<shelterId>#<requestId>#<holdId>`, `status` pending|done, `leaseUntilMs`) and hourly quota
 counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition key is the IST *night* (noon to noon), so
 "tonight's activity" doesn't split at midnight.
 
@@ -115,8 +178,8 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 | Several sweepers overlap | Reclaim is conditional on the hold still existing and being expired, so each bed is returned once | "reclaimed exactly once" test |
 | Shelter staff report walk-ins while holds are being placed | Optimistic concurrency on `version` with bounded retries and jittered backoff | "adjustAvailable … concurrent" test |
 | Stale plan committed | Holds are authoritative and plans are advisory: commit returns `REQUEST_NOT_OPEN`/`NO_BEDS` per row, and the UI offers to plan again | "stale plans conflict" test |
-| Stream record delivered twice (normal for Streams; also on batch retry) | Notifier leases `notify#holdId` with a conditional put and marks it done after publishing; the second delivery finds it done and skips | `notifier.test.ts` (memory + dynalite) |
-| Notifier crashes after taking the lease, before or after publishing | The lease expires after 20 s and the redelivered record takes it over and sends: no lost email, at worst one duplicate (at-least-once by design: exactly-once delivery to an inbox is impossible, and a duplicate "someone is coming" email is the safe failure) | "crash after taking the lease" test |
+| Stream record delivered twice (normal for Streams; also on batch retry) | Notifier leases `notify#shelterId#requestId#holdId` with a conditional put and marks it done after publishing; the second delivery finds it done and skips | `notifier.test.ts` (memory + dynalite) |
+| Notifier crashes after taking the lease, before or after publishing | The lease expires after 20 s and the redelivered record takes it over and sends: duplicates, quota suppression and failed delivery remain possible | "crash after taking the lease" test |
 | Someone scripts the paid endpoints | Throttling, plus hourly quotas → rules fallback / 429 / skipped email; kill switch in DEPLOYMENT.md §4b | quota tests |
 | SNS publish fails for one record in a batch | The claim is released, only that record is returned in `batchItemFailures`, Lambda retries it; after 3 tries → SQS DLQ + alarm | `notifier.test.ts` |
 | Voice transcription retried, slow or failed | Job name = voice-note id, so a retried start is a no-op (`ConflictException` ignored); the UI polls for up to 2 min, then asks the team to type; a FAILED job's reason is shown | `voice.test.ts`, Playwright voice test |
@@ -140,7 +203,7 @@ counters (`day = "QUOTA"`, `sk = <name>#<window>`, `used`). The audit partition 
 
 ## Security
 
-* **IAM:** each Lambda gets CRUD only on its three tables, and Bedrock `InvokeModel` only for Claude Haiku 4.5 ARNs. There are no wildcard admin policies.
+* **IAM:** each Lambda gets CRUD only on its three tables, and Bedrock `InvokeModel` only for Amazon Nova Lite ARNs. There are no wildcard admin policies.
 * **S3:** fully private with Block Public Access, read only by CloudFront through Origin Access Control, and SSE enabled.
 * **Input:** zod strict schemas (unknown fields rejected), a 64 KB body cap, length limits on every string, and enum-validated status filters.
 * **Abuse:** API Gateway throttling (20 rps, burst 60). Direct holds are only allowed on `RACE-` sandbox shelters, and demo endpoints can be switched off with `DemoMode=false`.

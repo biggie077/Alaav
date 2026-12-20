@@ -121,6 +121,13 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
         </div>
       )}
 
+      {hero.total === 0 ? (
+        <figure className="hero-compare" aria-label="Estimated total van minutes">
+          <div className="hc-side first"><span className="hc-num">{g.totalTravelMinutes}</span><span className="hc-label">estimated minutes with first come</span></div>
+          <div className="hc-side alaav"><span className="hc-num">{o.totalTravelMinutes}</span><span className="hc-label">estimated minutes with Alaav</span></div>
+          <figcaption>No high or critical cases at this weather snapshot.</figcaption>
+        </figure>
+      ) : (
       <figure className="hero-compare" aria-label={`${hero.label} people left on the street`}>
         <div className="hc-side first">
           <span className="hc-num">{hero.first}</span>
@@ -134,6 +141,7 @@ export function PlanPanel({ plan, view, setView, requests, shelters, onPlan, onC
           {hero.total} {hero.label} {hero.total === 1 ? 'person is' : 'people are'} waiting tonight.
         </figcaption>
       </figure>
+      )}
 
       <table className="compare">
         <thead>

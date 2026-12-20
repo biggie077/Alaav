@@ -19,11 +19,11 @@ N=$(curl -fsS "$API/shelters" | json 'len(d["shelters"])'); [[ "$N" -gt 0 ]] && 
 SRC=$(curl -fsS "$API/weather" | json 'd["source"]')
 [[ "$SRC" == "fallback" ]] && echo "  ! weather source is fallback: Open-Meteo unreachable from Lambda (check logs)" || pass "weather source: $SRC"
 PARSER=$(curl -fsS -X POST "$API/intake/parse" -H 'content-type: application/json' -d '{"text":"Ek buzurg aadmi Kashmere Gate ke paas, kambal nahi hai"}' \
-  | json '"%s%s" % (d["parser"], (" (fallback: " + d["fallbackReason"] + ")") if d.get("fallbackReason") else "")')
-[[ "$PARSER" == bedrock* ]] && pass "intake parsed by Bedrock" || echo "  ! intake parsed by: $PARSER (Bedrock not answering; see DEPLOYMENT.md §0.6)"
+  | json '(d["parser"] + ":" + str(d.get("modelId") or d.get("fallbackReason") or "none"))')
+[[ "$PARSER" == "bedrock:apac.amazon.nova-lite-v1:0" ]] && pass "$PARSER" || fail "Expected Nova Lite, got $PARSER"
 OPEN=$(curl -fsS "$API/requests?status=open" | json 'len(d["requests"])'); pass "open requests: $OPEN"
 PLAN=$(curl -fsS -X POST "$API/allocations/plan" -H 'content-type: application/json' -d '{}')
-echo "$PLAN" | json '"  ✓ plan: critical people left outside: Alaav %d, first come %d (of %d); computed in %.1f ms" % (d["optimal"]["metrics"]["criticalPeopleTotal"]-d["optimal"]["metrics"]["criticalPeopleServed"], d["greedy"]["metrics"]["criticalPeopleTotal"]-d["greedy"]["metrics"]["criticalPeopleServed"], d["optimal"]["metrics"]["criticalPeopleTotal"], d["optimal"]["metrics"]["computeMs"])'
+echo "$PLAN" | json '[(k, "Alaav", o[k+"Total"]-o[k+"Served"], "FCFS", g[k+"Total"]-g[k+"Served"], "of", o[k+"Total"]) for o,g in [(d["optimal"]["metrics"],d["greedy"]["metrics"])] for k in ["criticalPeople","highRiskPeople"]]' 
 
 echo "  … hold → DynamoDB Stream → notifier Lambda → SNS"
 SHELTER=$(curl -fsS "$API/shelters" | json 'next(s["shelterId"] for s in d["shelters"] if s["available"]["men"] > 0)')
@@ -42,7 +42,7 @@ for _ in $(seq 1 15); do
   sleep 2
 done
 if [[ "$NOTIFIED" == *CARETAKER_NOTIFIED* ]]; then pass "notifier published to SNS (check the caretaker inbox for exactly one email)"
-elif [[ "$NOTIFIED" == *CARETAKER_NOT_NOTIFIED* ]]; then echo "  ! notifier ran but the hourly email cap is reached"
+elif [[ "$NOTIFIED" == *CARETAKER_NOT_NOTIFIED* ]]; then fail "Notification suppressed by quota"
 elif [[ "$ON_LAMBDA" == "0" ]]; then echo "  - skipped notifier check (not running on AWS Lambda)"
 else fail "no notification within 30 s: check the notifier logs and the Streams event source mapping"; fi
 
@@ -65,9 +65,11 @@ WON=$(echo "$codes" | grep -c '^201$' || true); LOST=$(echo "$codes" | grep -c '
 OTHER=$(echo "$codes" | grep -vcE '^(201|409)$' || true)
 [[ "$OTHER" != "0" ]] && echo "  ! $OTHER requests got other codes ($(echo "$codes" | grep -vE '^(201|409)$' | sort | uniq -c | tr '\n' ' ')): throttling or a low Lambda concurrency limit"
 
-AVAIL=$(curl -fsS "$API/shelters/$RACE" | json 'd["available"]["men"]')
+STATE=$(curl -fsS "$API/shelters/$RACE")
+AVAIL=$(echo "$STATE" | json 'd["available"]["men"]')
+HELD=$(echo "$STATE" | json 'len(d["holds"])')
 curl -fsS -X DELETE "$API/demo/race/$RACE" >/dev/null
-[[ "$WON" == "5" && "$AVAIL" == "0" ]] && pass "exactly 5 won, $LOST rejected, available=0" || fail "race: won=$WON lost=$LOST available=$AVAIL"
+[[ "$WON" == "5" && "$LOST" == 35 && "$OTHER" == 0 && "$HELD" == 5 && "$AVAIL" == "0" ]] && pass "exactly 5 won, $LOST rejected, available=0" || fail "race: won=$WON lost=$LOST available=$AVAIL"
 if [[ "${SMOKE_EXPIRY:-0}" == "1" ]]; then
   WAIT=$(python3 -c "import datetime as t; e=t.datetime.fromisoformat('$EXPIRES'.replace('Z','+00:00')); print(max(0,int((e-t.datetime.now(t.timezone.utc)).total_seconds()))+90)")
   echo "  … waiting ${WAIT}s for the hold to expire and the sweeper to run"

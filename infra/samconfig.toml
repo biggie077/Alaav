@@ -1,5 +1,4 @@
 # Used only by a manual `sam deploy` run from infra/ (scripts/deploy.sh passes everything explicitly).
-# For Mumbai use region = "ap-south-1" and BedrockModelId=in.anthropic.claude-haiku-4-5-20251001-v1:0.
 version = 0.1
 
 [default.deploy.parameters]
@@ -10,4 +9,4 @@ s3_prefix = "alaav"
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = false
 fail_on_empty_changeset = false
-parameter_overrides = "StageName=prod DemoMode=true HoldTtlSeconds=600 BedrockModelId=au.anthropic.claude-haiku-4-5-20251001-v1:0"
+parameter_overrides = "StageName=prod DemoMode=true HoldTtlSeconds=600 BedrockModelId=apac.amazon.nova-lite-v1:0"

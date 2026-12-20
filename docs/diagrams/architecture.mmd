@@ -5,14 +5,14 @@ flowchart LR
     CT["Shelter caretaker<br/>email inbox"]
   end
 
-  subgraph Region["AWS ap-south-1 (Mumbai): one SAM stack, fully serverless"]
+  subgraph Region["AWS ap-southeast-2 (Sydney): one SAM stack, fully serverless"]
     CF["CloudFront (HTTPS)<br/>/* web · /api/* API"]
     WEB[("S3 web bucket<br/>private, OAC")]
     GW["API Gateway HTTP API<br/>20 rps · burst 60"]
     API["Lambda: api<br/>router · min-cost flow<br/>holds · hourly quotas"]
     VB[("S3 voice bucket<br/>presigned POST ≤ 2 MB<br/>deleted after 1 day")]
     TR["Amazon Transcribe<br/>hi-IN / en-IN"]
-    BR["Amazon Bedrock<br/>Claude Haiku 4.5<br/>India inference profile"]
+    BR["Amazon Bedrock<br/>Amazon Nova Lite<br/>APAC inference profile"]
     SH[("DynamoDB Shelters<br/>free counters · holds map<br/>check-in records<br/>(a family = 1 room)")]
     RQ[("DynamoDB Requests<br/>GSI byStatus · Streams")]
     EV[("DynamoDB Events<br/>audit log · leases · quotas")]
@@ -42,8 +42,8 @@ flowchart LR
   SW -->|"reopen, or mark<br/>sheltered"| RQ
   RQ -->|"stream: open → held"| NT
   NT -->|"① lease · ③ mark done"| EV
-  NT -->|"② publish once"| SNS --> CT
-  NT -.->|"after 3 failures"| DLQ
+  NT -->|"② publish"| SNS --> CT
+  NT -.->|"retry exhaustion"| DLQ
   API -.-> CW
   SW -.-> CW
   NT -.-> CW

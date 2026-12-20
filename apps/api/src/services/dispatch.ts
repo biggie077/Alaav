@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  isCompatible,
   allocateGreedy,
   allocateOptimal,
   assessRisk,
@@ -17,7 +18,7 @@ export const holdIdFor = (idempotencyKey: string) =>
 
 export type HoldOutcome =
   | { status: 'HELD'; requestId: string; shelterId: string; holdId: string; expiresAt: string; replayed: boolean }
-  | { status: 'NO_BEDS' | 'SHELTER_NOT_FOUND' | 'CATEGORY_NOT_OFFERED' | 'REQUEST_NOT_OPEN' | 'REQUEST_NOT_FOUND' | 'INCOMPATIBLE'; requestId: string; shelterId: string };
+  | { status: 'NO_BEDS' | 'SHELTER_NOT_FOUND' | 'CATEGORY_NOT_OFFERED' | 'REQUEST_NOT_OPEN' | 'REQUEST_NOT_FOUND' | 'INCOMPATIBLE' | 'IDEMPOTENCY_CONFLICT'; requestId: string; shelterId: string };
 
 /**
  * Hold a bed for a rescue request. Two separate conditional writes (shelter item, then request item):
@@ -36,12 +37,13 @@ export async function holdForRequest(
   const holdId = holdIdFor(args.idempotencyKey);
 
   if (req.status === 'held' && req.holdId === holdId) {
+    if (req.shelterId !== shelterId) return { status: 'IDEMPOTENCY_CONFLICT', requestId, shelterId };
     return { status: 'HELD', requestId, shelterId, holdId, expiresAt: req.holdExpiresAt!, replayed: true };
   }
   if (req.status !== 'open') return { status: 'REQUEST_NOT_OPEN', requestId, shelterId };
 
   const shelter = await store.getShelter(shelterId);
-  if (shelter && req.flags.wheelchair && !shelter.wheelchairAccessible) return { status: 'INCOMPATIBLE', requestId, shelterId };
+  if (shelter && !isCompatible(req, shelter)) return { status: 'INCOMPATIBLE', requestId, shelterId };
 
   const res = await store.placeHold({
     shelterId,
@@ -64,7 +66,7 @@ export async function holdForRequest(
   );
   if (!updated) {
     const again = await store.getRequest(requestId);
-    if (again?.status === 'held' && again.holdId === holdId) {
+    if (again?.status === 'held' && again.holdId === holdId && again.shelterId === shelterId) {
       return { status: 'HELD', requestId, shelterId, holdId, expiresAt: res.hold.expiresAt, replayed: true };
     }
     await store.releaseHold(shelterId, holdId); // compensation
@@ -223,7 +225,7 @@ export async function sweepExpiredHolds(store: Store, now: Date): Promise<SweepR
       for (const h of holds.filter((x) => x.expiresAtMs >= t && t - Date.parse(x.createdAt) > ORPHAN_GRACE_MS)) {
         try {
           const req = await store.getRequest(h.requestId);
-          if (req && req.status === 'held' && req.holdId === h.holdId) continue; // healthy
+          if (req && req.status === 'held' && req.holdId === h.holdId && req.shelterId === s.shelterId) continue; // healthy
           if (await store.releaseHold(s.shelterId, h.holdId)) {
             r.orphansReleased++;
             await store.appendEvent({

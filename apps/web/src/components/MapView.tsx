@@ -69,7 +69,7 @@ export function MapView({ shelters, requests, selectedId, onSelect, lines, pin, 
     <div className={`map-wrap${pinMode ? ' pinning' : ''}`}>
       <MapContainer center={[28.625, 77.215]} zoom={12} zoomSnap={0.25} zoomDelta={0.5} className="map" zoomControl={false} preferCanvas>
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+          url={tileUrl}
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
           subdomains="abcd"
           maxZoom={19}
@@ -159,3 +159,7 @@ export function MapView({ shelters, requests, selectedId, onSelect, lines, pin, 
     </div>
   );
 }
+
+const cartoKey = import.meta.env.VITE_CARTO_KEY?.trim();
+const tileUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+  + (cartoKey ? '?key=' + encodeURIComponent(cartoKey) : '');

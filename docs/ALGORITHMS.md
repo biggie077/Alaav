@@ -80,27 +80,25 @@ up, and 826 people were served instead of 957, even though beds existed further 
 ### Benchmark (synthetic Delhi-sized instances, `npm run bench`)
 
 Run on the build machine (2 vCPU Intel Xeon, Node 22). Demand clustered around Kashmere Gate, Nizamuddin, New Delhi station
-and AIIMS. "Critical served" = CRITICAL-band people who got a bed.
+and AIIMS. "Critical served" = CRITICAL-band reports who got a bed.
 
 | shelters | requests | algo | served | critical served | risk served | mean travel HIGH+ (min) | compute ms |
 |---|---|---|---|---|---|---|---|
 | 50 | 50 | greedy-fcfs | 50 | 18/18 | 3311 | 17.7 | 7.6 |
 | 50 | 50 | min-cost-flow | 50 | 18/18 | 3311 | 16.9 | 2.4 |
-|  |  | critical people left on the street: greedy 0, optimiser 0 |  |  |  |  |  |
+|  |  | critical reports unassigned: greedy 0, optimiser 0 |  |  |  |  |  |
 | 200 | 200 | greedy-fcfs | 199 | 76/77 | 13227 | 11.2 | 6.2 |
 | 200 | 200 | min-cost-flow | 200 | 77/77 | 13304 | 11.2 | 40.0 |
-|  |  | critical people left on the street: greedy 1, optimiser 0 |  |  |  |  |  |
+|  |  | critical reports unassigned: greedy 1, optimiser 0 |  |  |  |  |  |
 | 200 | 500 | greedy-fcfs | 499 | 168/169 | 32687 | 15.8 | 12.7 |
 | 200 | 500 | min-cost-flow | 500 | 169/169 | 32764 | 14.5 | 270.4 |
-|  |  | critical people left on the street: greedy 1, optimiser 0 |  |  |  |  |  |
+|  |  | critical reports unassigned: greedy 1, optimiser 0 |  |  |  |  |  |
 | 200 | 1000 | greedy-fcfs | 956 | 303/329 | 62239 | 23.5 | 21.4 |
 | 200 | 1000 | min-cost-flow | 957 | 329/329 | 62789 | 21.8 | 1546.5 |
-|  |  | critical people left on the street: greedy 26, optimiser 0 |  |  |  |  |  |
+|  |  | critical reports unassigned: greedy 26, optimiser 0 |  |  |  |  |  |
 
-**How to read it:** at realistic surge sizes the optimiser never leaves a critical person on the street when a reachable bed
-exists. First come first served left 26 critical people unsheltered in the 1,000-report case. The cost is compute time:
-1.5 s for 1,000 × 200 on this machine. A plan is computed on demand (not per request) and Lambda is billed per millisecond,
-so that's acceptable. The demo night (34 reports, 30 shelters) plans in under 20 ms.
+These benchmark counts are reports. In this fixture 26 critical reports were unassigned with FCFS and zero with flow. Outcomes vary with capacities, risk weights and demand.
+
 
 On the built-in **cold-wave surge night** (60 reports / 74 people, 32 free places, 6 °C with a 5 °C low, wind 8 km/h,
 23:30 IST), both methods fill all 32 places, but first come leaves **4 of the 10 critical people** outside and Alaav leaves

@@ -54,6 +54,9 @@ export class MemoryStore implements Store {
     const s = this.shelters.get(i.shelterId);
     if (!s) return { ok: false, reason: 'NOT_FOUND' };
     const existing = s.holds[i.holdId];
+    if (existing && (existing.requestId !== i.requestId || existing.category !== i.category)) {
+      return { ok: false, reason: 'IDEMPOTENCY_CONFLICT' };
+    }
     if (existing) return { ok: true, hold: clone(existing), replayed: true, shelter: clone(s) };
     if (s.capacity[i.category] <= 0) return { ok: false, reason: 'CATEGORY_NOT_OFFERED' };
     if (s.available[i.category] <= 0) {

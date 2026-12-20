@@ -75,7 +75,7 @@ const realConverse =
 const yesNo = (b: boolean) => (b ? 'yes' : 'no');
 
 /**
- * Bedrock (Claude via Converse + forced tool use) is the primary reader of messy field reports, validated
+ * Bedrock (Nova Lite via Converse + forced tool use) is the primary reader of messy field reports, validated
  * with zod. The deterministic rules parser runs alongside it:
  *  - as the fallback when Bedrock is not configured, over its hourly budget, slow, failing or returns junk
  *    (and the fallback reason is returned, never silent);

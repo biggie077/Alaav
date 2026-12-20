@@ -5,9 +5,7 @@
 #   AWS_REGION=ap-southeast-2 ./scripts/deploy.sh
 #   AWS_REGION=ap-southeast-2 ALERT_EMAIL=you@example.com CARETAKER_EMAIL=you+caretaker@example.com ./scripts/deploy.sh
 #
-# Region: AWS_REGION, else the active profile's region, else ap-southeast-2. Any region with Lambda, DynamoDB,
-# Transcribe and Bedrock (Claude Haiku 4.5) works; ap-south-1 (Mumbai) is closest to Delhi.
-# BEDROCK_MODEL_ID: unset = auto-pick (this region's geographic profile, then global.); "" = Bedrock off (rules only).
+# Release target: Sydney, APAC Nova Lite. Set VITE_CARTO_KEY before building.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/aws-env.sh
@@ -22,46 +20,9 @@ if [[ "$LIMIT" -lt 100 ]]; then
 else
   echo "  ✓ Lambda concurrency limit in $REGION: $LIMIT (shared with any other stacks in this account and region)"
 fi
-PROBE_REGION="${BEDROCK_REGION:-$REGION}"
-# Pick the first Claude Haiku 4.5 inference profile that answers. A geographic profile keeps inference in that
-# geography (au.: Sydney and Melbourne; in.: Mumbai and Hyderabad), which matters for reports about vulnerable people;
-# global. is the fallback. This probe runs with YOUR credentials, which also completes the one-time model subscription
-# for the account, so the Lambda role's first call doesn't fail on it.
-case "$PROBE_REGION" in
-  ap-south-1|ap-south-2) GEO_PREFIX="in." ;;
-  ap-southeast-2|ap-southeast-4|ap-southeast-6) GEO_PREFIX="au." ;;
-  ap-northeast-1|ap-northeast-3) GEO_PREFIX="jp." ;;
-  us-*|ca-*) GEO_PREFIX="us." ;;
-  eu-*) GEO_PREFIX="eu." ;;
-  *) GEO_PREFIX="" ;;
-esac
-HAIKU="anthropic.claude-haiku-4-5-20251001-v1:0"
-CANDIDATES="global.$HAIKU"
-if [[ -n "$GEO_PREFIX" ]]; then CANDIDATES="$GEO_PREFIX$HAIKU $CANDIDATES"; fi
-PROBE_ERR="$(mktemp "${TMPDIR:-/tmp}/alaav-bedrock.XXXXXX")"
-probe() {
-  aws bedrock-runtime converse --region "$PROBE_REGION" --model-id "$1" \
-    --messages '[{"role":"user","content":[{"text":"Reply with OK"}]}]' --inference-config '{"maxTokens":5}' \
-    >/dev/null 2>"$PROBE_ERR"
-}
-if [[ -z "${BEDROCK_MODEL_ID+x}" ]]; then
-  BEDROCK_MODEL_ID=""
-  for candidate in $CANDIDATES; do
-    if probe "$candidate"; then BEDROCK_MODEL_ID="$candidate"; echo "  ✓ Bedrock $candidate answers in $PROBE_REGION"; break; fi
-    echo "  ! $candidate failed in $PROBE_REGION: $(tail -1 "$PROBE_ERR")"
-  done
-  if [[ -z "$BEDROCK_MODEL_ID" ]]; then
-    BEDROCK_MODEL_ID="${CANDIDATES%% *}"
-    echo "    No profile answered. Deploying with $BEDROCK_MODEL_ID anyway: intake will use the rules parser and"
-    echo "    show the reason until access works (see docs/DEPLOYMENT.md §0.6). Re-run deploy.sh after fixing it."
-  fi
-elif [[ -n "$BEDROCK_MODEL_ID" ]]; then
-  if probe "$BEDROCK_MODEL_ID"; then echo "  ✓ Bedrock $BEDROCK_MODEL_ID answers in $PROBE_REGION"
-  else echo "  ! Bedrock probe failed in $PROBE_REGION: $(tail -1 "$PROBE_ERR")"; fi
-fi
-
-rm -f "$PROBE_ERR"
-
+export BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
+: "${VITE_CARTO_KEY:?Set a browser-safe CARTO key restricted to the demo domain}"
+[[ "$REGION" == ap-southeast-2 ]] || { echo 'Set AWS_REGION=ap-southeast-2 for this release'; exit 1; }
 echo "==> Installing and testing"
 npm ci
 npm test
@@ -91,9 +52,11 @@ aws s3 sync apps/web/dist "s3://$BUCKET" --delete --region "$REGION" \
 aws s3 cp apps/web/dist/index.html "s3://$BUCKET/index.html" --region "$REGION" --cache-control "no-cache"
 aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/index.html" "/" >/dev/null
 
+if [[ "${RESET_DEMO:-0}" == 1 ]]; then
 echo "==> Seeding demo data"
 curl -fsS -X POST "$APP_URL/api/demo/reset" -H 'content-type: application/json' -d '{"scenario":"surge"}' && echo
 
+fi
 echo "==> Smoke test"
 ./scripts/smoke.sh "$APP_URL"
 

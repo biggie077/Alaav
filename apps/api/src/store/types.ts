@@ -2,7 +2,7 @@ import type { BedCategory, Hold, RequestStatus, RescueRequest, Shelter } from '@
 
 export type HoldResult =
   | { ok: true; hold: Hold; replayed: boolean; shelter: Shelter }
-  | { ok: false; reason: 'NOT_FOUND' | 'NO_BEDS' | 'CATEGORY_NOT_OFFERED' };
+  | { ok: false; reason: 'NOT_FOUND' | 'NO_BEDS' | 'CATEGORY_NOT_OFFERED' | 'IDEMPOTENCY_CONFLICT' };
 
 export type ConfirmResult = 'CONFIRMED' | 'NOT_FOUND';
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { travelMinutes, type RescueRequest, type Shelter } from '@alaav/core';
+import { isCompatible, travelMinutes, type RescueRequest, type Shelter } from '@alaav/core';
 import { api, ApiFailure, newKey } from '../api';
 import { BAND_COLOR, BAND_LABEL, CATEGORY_LABEL, bedsFree, vanMinutes, FLAG_LABEL, STATUS_LABEL, clockIST, countdown, personSummary } from '../format';
 
@@ -21,7 +21,7 @@ export function RequestPanel({ request: r, shelters, now, onChanged, onError }: 
           s,
           minutes: travelMinutes(r.location, s.location),
           free: s.available[r.category],
-          blocked: r.flags.wheelchair && !s.wheelchairAccessible,
+          blocked: !isCompatible(r, s),
         }))
         .sort((a, b) => a.minutes - b.minutes)
         .slice(0, 8),
@@ -38,7 +38,7 @@ export function RequestPanel({ request: r, shelters, now, onChanged, onError }: 
       const msg: Record<string, string> = {
         NO_BEDS: 'That shelter just ran out of beds for this category. Pick another one.',
         REQUEST_NOT_OPEN: 'Another dispatcher already acted on this report. The list has been refreshed.',
-        INCOMPATIBLE: 'That shelter has no wheelchair access.',
+        INCOMPATIBLE: 'Check room size and wheelchair access for this shelter.',
         HOLD_LOST: 'The hold expired and the bed was released. The report is waiting again; hold a new bed.',
       };
       onError(msg[err.code] ?? err.message);
@@ -126,7 +126,7 @@ export function RequestPanel({ request: r, shelters, now, onChanged, onError }: 
                   <span className="o-sub">
                     {vanMinutes(minutes)} by van (est.), {bedsFree(free, r.category)}
                     {s.medicalDesk ? ', medical desk' : ''}
-                    {blocked ? ', no wheelchair access' : ''}
+                    {blocked ? ', incompatible room size or access' : ''}
                   </span>
                 </div>
                 <button

@@ -1,0 +1,35 @@
+Local release checks | Node 24.24 | Chromium 131 via temporary Playwright launch config; local API via node --import tsx. Voice cloud calls mocked. No AWS deployment.
+ ✓ test/mcf.test.ts (5 tests) 31ms
+ ✓ test/explain.test.ts (5 tests) 38ms
+ ✓ test/risk-intake.test.ts (15 tests) 65ms
+ ✓ test/matcher.test.ts (9 tests) 849ms
+ Test Files  4 passed (4)
+      Tests  34 passed (34)
+ ✓ test/shelterCsv.test.ts (5 tests) 7ms
+ ✓ test/sweeper.test.ts (12 tests) 396ms
+ ✓ test/notifier.test.ts (15 tests) 408ms
+ ✓ test/store.contract.test.ts (22 tests) 617ms
+ ✓ test/voice.test.ts (9 tests) 2055ms
+ ✓ test/api.test.ts (41 tests) 3330ms
+ Test Files  6 passed (6)
+      Tests  104 passed (104)
+  ✓  1 console.spec.ts:7:1 › queue loads, sorted by risk, with explainable scores (1.7s)
+  ✓  2 console.spec.ts:19:1 › field report → parsed → pinned → queued → bed held → arrived (1.4s)
+  ✓  3 console.spec.ts:40:1 › surge plan: hero shows critical people first come leaves out, explanation, what-if, hold all (1.0s)
+  ✓  4 console.spec.ts:59:1 › a report filed after planning shows a "plan again" banner; held beds stay held (5.7s)
+  ✓  5 console.spec.ts:71:1 › ordinary night: the plan covers the whole calm queue (505ms)
+  ✓  6 console.spec.ts:78:1 › double-booking check: exactly N of M simultaneous holds win (767ms)
+  ✓  7 console.spec.ts:88:1 › mobile layout switches between queue, map and details (413ms)
+  ✓  8 console.spec.ts:97:1 › API failure shows a clear, non-blocking error (347ms)
+  ✓  9 console.spec.ts:103:1 › voice note: record → S3 upload → Transcribe (mocked AWS) → Hindi transcript fills the form (7.3s)
+  9 passed (21.7s)
+Built dist/lambda.mjs
+✓ built in 1.95s
+SIMULATION • Delhi 23:30 IST • 5°C low • 8 km/h wind • illustrative data
+┌─────────┬──────────────────────┬───────────────┬──────────────┬─────────────────┬───────────────────────┬───────────────┬──────────────────┐
+│ (index) │ method               │ reportsPlaced │ peoplePlaced │ criticalOutside │ highOrCriticalOutside │ medicalAtDesk │ estimatedMinutes │
+├─────────┼──────────────────────┼───────────────┼──────────────┼─────────────────┼───────────────────────┼───────────────┼──────────────────┤
+│ 0       │ 'FCFS'               │ 32            │ 43           │ 4               │ 22                    │ 0             │ 700.7            │
+│ 1       │ 'Risk-first nearest' │ 32            │ 43           │ 0               │ 7                     │ 2             │ 602.9            │
+│ 2       │ 'Alaav'              │ 32            │ 43           │ 0               │ 7                     │ 6             │ 489.4            │
+└─────────┴──────────────────────┴───────────────┴──────────────┴─────────────────┴───────────────────────┴───────────────┴──────────────────┘

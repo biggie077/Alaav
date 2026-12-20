@@ -98,7 +98,7 @@ describe.each(backends)('notifier crash recovery and caps on %s', (_n, factory) 
     const h = { ...held, requestId: 'C1', holdId: 'H-crash' };
     const c = clockAt(NOW);
     // Simulate the crashed invocation: lease taken, never completed or released.
-    expect((await store.acquireLease('notify#H-crash', 20, 3600, c.clock())).status).toBe('acquired');
+    expect((await store.acquireLease('notify#S1#C1#H-crash', 20, 3600, c.clock())).status).toBe('acquired');
     const sent: string[] = [];
     c.advance(2_000); // the retry arrives 2 s later, while the dead lease is still "valid"
     const r = await handleStreamRecords([rec('20', open, h)], store, async (m) => void sent.push(m.body), c);

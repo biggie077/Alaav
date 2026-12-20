@@ -21,7 +21,7 @@ export function loadConfig(env = process.env): Config {
   return {
     holdTtlSeconds: Number(env.HOLD_TTL_SECONDS ?? 600),
     bedrockModelId: env.BEDROCK_MODEL_ID ? env.BEDROCK_MODEL_ID : null,
-    bedrockRegion: env.BEDROCK_REGION ?? env.AWS_REGION ?? 'ap-south-1',
+    bedrockRegion: env.BEDROCK_REGION ?? env.AWS_REGION ?? 'ap-southeast-2',
     weatherLat: Number(env.WEATHER_LAT ?? 28.6139),
     weatherLng: Number(env.WEATHER_LNG ?? 77.209),
     allowedOrigin: env.ALLOWED_ORIGIN ?? '*',

@@ -98,7 +98,7 @@ export async function handleStreamRecords(records: StreamRecord[], store: Store,
       const prev = unmarshall(rec.dynamodb.OldImage) as RescueRequest;
       if (!(prev.status === 'open' && next.status === 'held' && next.holdId && next.shelterId)) continue;
 
-      const key = `notify#${next.holdId}`;
+      const key = `notify#${next.shelterId}#${next.requestId}#${next.holdId}`;
       let lease = await store.acquireLease(key, leaseSeconds, 2 * 24 * 3600, clock());
       if (lease.status === 'busy') {
         // Records for one item arrive on one shard in order, so a live competitor is unlikely: this is
